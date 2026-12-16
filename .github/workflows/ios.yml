@@ -1,0 +1,48 @@
+# Core tests + iOS compile for Lockpaw. Runs on every push; can also be started by hand.
+#   1) `swift test` of LockpawCore (pure game logic, no UI)
+#   2) xcodegen + simulator build of the app, unsigned (no secrets needed)
+name: iOS build
+
+on:
+  push:
+  workflow_dispatch:
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      BUNDLE_ID: ${{ vars.BUNDLE_ID || 'com.dawnwell.lockpaw' }}
+      MARKETING_VERSION: "0.1.0"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select newest Xcode 26
+        run: |
+          XC=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          echo "Using $XC"; sudo xcode-select -s "$XC"; xcodebuild -version
+
+      - name: Core tests
+        working-directory: LockpawCore
+        run: swift test -c release
+
+      - name: Tools
+        run: |
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+          command -v xcbeautify >/dev/null || brew install xcbeautify
+
+      - name: Generate Xcode project
+        working-directory: Lockpaw
+        run: xcodegen generate
+
+      - name: Compile (simulator, unsigned)
+        working-directory: Lockpaw
+        run: |
+          set -o pipefail
+          xcodebuild build -project Lockpaw.xcodeproj -scheme Lockpaw -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION="${{ github.run_number }}" 2>&1 | xcbeautify --renderer github-actions
