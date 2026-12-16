@@ -25,9 +25,9 @@ final class LockTests: XCTestCase {
 
     func testBeltAndGearLinks() {
         let spec = LockSpec(ringCount: 3, steps: 8, links: [Link(from: 0, to: 1, factor: 1), Link(from: 0, to: 2, factor: -1)])
-        var p = LockPuzzle(spec: spec, positions: [0, 0, 0], par: 0, moveLimit: 9)
+        var p = LockPuzzle(spec: spec, positions: [1, 1, 1], par: 0, moveLimit: 9)
         XCTAssertEqual(p.turn(ring: 0, by: 2), [2, 2, -2])
-        XCTAssertEqual(p.positions, [2, 2, 6])
+        XCTAssertEqual(p.positions, [3, 3, 7])
         // Links do not run backwards.
         XCTAssertEqual(p.turn(ring: 1, by: 1), [0, 1, 0])
     }
