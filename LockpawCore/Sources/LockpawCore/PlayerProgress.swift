@@ -227,8 +227,8 @@ public struct PlayerProgress: Codable, Equatable, Sendable {
         if wheelDay != day { wheelDay = day; freeSpinUsed = false; adSpinsUsed = 0 }
     }
 
-    public mutating func spinsAvailable(day: Int) -> (free: Bool, ad: Int, bonus: Int) {
-        rollWheelDay(day)
+    public func spinsAvailable(day: Int) -> (free: Bool, ad: Int, bonus: Int) {
+        if wheelDay != day { return (true, Wheel.adSpinsPerDay, bonusSpins) }
         return (!freeSpinUsed, Wheel.adSpinsPerDay - adSpinsUsed, bonusSpins)
     }
 

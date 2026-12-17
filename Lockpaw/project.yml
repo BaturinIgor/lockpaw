@@ -26,6 +26,11 @@ targets:
     sources:
       - path: App
       - path: UI
+      - path: Resources
+        excludes: ["Art", "Art/**"]
+      - path: Resources/Art
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: LockpawCore
     info:

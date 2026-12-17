@@ -124,6 +124,6 @@ public enum World {
         if lv < 7 { return .padlock }
         if LevelCurve.isBoss(lv) { return .safe }
         let shaped: [LockFrame] = [.padlock, .heart, .door, .padlock, .star, .crown, .padlock, .shell, .egg, .padlock, .book, .lantern, .padlock, .skull]
-        return shaped[(lv * 7 + chapter(forLevel: lv)) % shaped.count]
+        return shaped[(lv + chapter(forLevel: lv) * 5) % shaped.count]
     }
 }
