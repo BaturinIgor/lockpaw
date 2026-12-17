@@ -1,5 +1,6 @@
 /// Exact solver. Every move (ring r, +d) is undone by (r, -d), so the state graph is undirected and
-/// one BFS from the open state gives the fewest moves to open the lock from ANY state.
+/// one multi-source BFS from all open states gives the fewest moves to open the lock from ANY state.
+/// Moves are additive, so their order never matters: an optimal solution turns each ring at most once.
 public struct DistanceTable: Sendable {
     public let spec: LockSpec
     /// -1 = cannot be opened from this state.
@@ -48,15 +49,20 @@ public enum Solver {
     }
 
     public static func distances(for spec: LockSpec) -> DistanceTable {
-        let count = spec.stateCount
+        let key = spec.solverKey
+        let count = key.stateCount
         var dist = [Int8](repeating: -1, count: count)
-        let moves = moves(for: spec)
-        let effects = moves.map { spec.effect(of: $0.ring, delta: $0.delta) }
-        let table = DistanceTable(spec: spec, distance: [])
+        let effects = moves(for: key).map { key.effect(of: $0.ring, delta: $0.delta) }
+        let table = DistanceTable(spec: key, distance: [])
         var queue = [Int](repeating: 0, count: count)
         var head = 0, tail = 0
-        dist[0] = 0
-        queue[tail] = 0; tail += 1
+        for code in 0..<count {
+            let s = table.decode(code)
+            if s.indices.allSatisfy({ key.isAligned(ring: $0, at: s[$0]) }) {
+                dist[code] = 0
+                queue[tail] = code; tail += 1
+            }
+        }
         while head < tail {
             let code = queue[head]; head += 1
             let level = dist[code]
@@ -65,7 +71,7 @@ public enum Solver {
             for effect in effects {
                 var next = state
                 for i in 0..<next.count where effect[i] != 0 {
-                    next[i] = spec.wrap(next[i] + effect[i])
+                    next[i] = key.wrap(next[i] + effect[i])
                 }
                 let nc = table.encode(next)
                 if dist[nc] < 0 {
@@ -74,19 +80,35 @@ public enum Solver {
                 }
             }
         }
-        return DistanceTable(spec: spec, distance: dist)
+        return DistanceTable(spec: key, distance: dist)
     }
 
-    /// One optimal move from the current state (stethoscope hint). Nil if open or unsolvable.
+    /// One optimal move the player can make right now (stethoscope hint), respecting ice and cracks.
+    /// Nil if open, unsolvable, or the only useful ring is still frozen.
     public static func bestMove(for puzzle: LockPuzzle, table: DistanceTable? = nil) -> Move? {
-        guard !puzzle.isOpen else { return nil }
-        let t = (table?.spec == puzzle.spec) ? table! : distances(for: puzzle.spec)
+        guard !puzzle.isFinished else { return nil }
+        let t = (table?.spec == puzzle.spec.solverKey) ? table! : distances(for: puzzle.spec)
         guard let now = t.movesToOpen(puzzle.positions) else { return nil }
-        for move in moves(for: puzzle.spec) {
+        for move in moves(for: puzzle.spec) where puzzle.canTurn(move.ring) {
             let effect = puzzle.spec.effect(of: move.ring, delta: move.delta)
             let next = zip(puzzle.positions, effect).map { $0 + $1 }
             if let d = t.movesToOpen(next), d == now - 1 { return move }
         }
         return nil
+    }
+
+    /// Plays the lock with hints only. Returns the moves needed, or nil if the hint path gets stuck
+    /// (ice or cracks block every optimal move). The generator uses it to keep par exact.
+    public static func playOut(_ puzzle: LockPuzzle, table: DistanceTable? = nil) -> Int? {
+        var p = puzzle
+        let t = table ?? distances(for: p.spec)
+        var used = 0
+        while !p.isOpen {
+            guard let m = bestMove(for: p, table: t) else { return nil }
+            p.turn(ring: m.ring, by: m.delta)
+            used += 1
+            if used > 64 { return nil }
+        }
+        return used
     }
 }

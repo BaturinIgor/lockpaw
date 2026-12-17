@@ -112,12 +112,13 @@ final class SolverTests: XCTestCase {
 
 final class GeneratorTests: XCTestCase {
     func testFirstLevelsAreSolvableAndMatchPar() {
-        for level in 1...60 {
+        for level in 1...120 {
             let p = Generator.make(level: level)
             let t = Solver.distances(for: p.spec)
             let d = t.movesToOpen(p.positions)
             XCTAssertNotNil(d, "level \(level) must be solvable")
             XCTAssertEqual(d, p.par, "level \(level) par must be exact")
+            XCTAssertEqual(Solver.playOut(p, table: t), p.par, "level \(level) must be playable in par with ice/cracks")
             XCTAssertGreaterThan(p.par, 0, "level \(level) must not start open")
             XCTAssertGreaterThan(p.moveLimit, p.par)
             let c = LevelCurve.config(for: level)
@@ -131,9 +132,10 @@ final class GeneratorTests: XCTestCase {
     }
 
     func testLateLevelsSolvable() {
-        for level in [61, 64, 70, 80, 99, 100, 150, 200] {
+        for level in [61, 64, 70, 75, 80, 95, 99, 100, 150, 200, 324, 500] {
             let p = Generator.make(level: level)
             XCTAssertEqual(Solver.distances(for: p.spec).movesToOpen(p.positions), p.par, "level \(level)")
+            XCTAssertEqual(Solver.playOut(p), p.par, "level \(level) hint path")
             XCTAssertTrue(p.spec.rusted.count < p.spec.ringCount)
         }
     }
@@ -153,7 +155,9 @@ final class ProgressTests: XCTestCase {
         XCTAssertEqual(World.treasure(forLevel: 27), TreasureID(location: .shop, index: 8))
         XCTAssertEqual(World.treasure(forLevel: 30), TreasureID(location: .harbor, index: 0))
         XCTAssertEqual(World.location(forLevel: 28), .harbor)
-        XCTAssertEqual(World.location(forLevel: 27 * 5 + 1), .shop)
+        XCTAssertEqual(World.location(forLevel: 27 * 4 + 1), .garden)
+        XCTAssertEqual(World.location(forLevel: World.storyLevels + 1), .shop)
+        XCTAssertTrue(World.isGoldenRound(level: World.storyLevels + 1))
     }
 
     func testRecordWin() {
