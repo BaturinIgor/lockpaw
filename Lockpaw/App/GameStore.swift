@@ -34,6 +34,15 @@ final class GameStore: ObservableObject {
     @Published var tutorial: Mechanic?
     /// Coin counter shown in the HUD; it ticks up while coins fly in.
     @Published private(set) var shownCoins: Int
+    /// One move from open: the lock starts to glow.
+    @Published private(set) var nearDone = false
+    /// Bumped on each notch landing (sparks + rising click).
+    @Published private(set) var alignTick = 0
+    /// Bumped when confetti should fire on the play screen.
+    @Published private(set) var confetti = 0
+    /// Epic/legendary treasure: the chest takes longer and shakes harder before it opens.
+    var rareReveal: Bool { (lastReward?.treasure?.rarity ?? .common) >= .epic && lastReward?.isNewTreasure == true }
+    private var coinsFrom = 0
 
     private var table: DistanceTable?
     private var timer: Timer?
@@ -87,11 +96,17 @@ final class GameStore: ObservableObject {
         })
         if !nowAligned.isEmpty {
             justAligned = nowAligned
+            alignTick += 1
+            let aligned = puzzle.positions.indices.filter { puzzle.spec.isAligned(ring: $0, at: puzzle.positions[$0]) }.count
+            Sfx.play("notch", pitch: Float(aligned * 2))
             Haptics.light()
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.justAligned = [] }
         }
+        Sfx.play("click", volume: 0.6)
+        updateNearDone()
         if puzzle.isOpen {
             stopTimer()
+            nearDone = false
             win()
         } else if puzzle.isOutOfMoves {
             stopTimer()
@@ -111,36 +126,46 @@ final class GameStore: ObservableObject {
         runOpenSequence()
     }
 
+    private func updateNearDone() {
+        guard !puzzle.isFinished else { nearDone = false; return }
+        if table?.spec != puzzle.spec.solverKey { table = Solver.distances(for: puzzle.spec) }
+        let d = table?.movesToOpen(puzzle.positions)
+        withAnimation(.easeInOut(duration: 0.4)) { nearDone = d == 1 }
+    }
+
     /// The celebration: notches glow → click + shackle pop → chest shakes and opens → treasure reveal → coins fly → card.
+    /// A new epic or legendary treasure adds 0.8 s of harder shaking before the lid opens.
     private func runOpenSequence() {
+        let rare = rareReveal
+        let wait = rare ? 0.8 : 0
         let steps: [(Double, OpenPhase, () -> Void)] = [
-            (0.25, .aligned, { Haptics.medium() }),
-            (0.55, .click, { Haptics.heavy() }),
-            (0.95, .chest, { Haptics.light() }),
-            (1.55, .reveal, { Haptics.success() }),
-            (2.15, .coins, {}),
-            (2.95, .card, {}),
+            (0.25, .aligned, { Haptics.medium(); Sfx.play("notch", pitch: 12) }),
+            (0.55, .click, { Haptics.heavy(); Sfx.play("unlock"); Sfx.play("shackle") }),
+            (0.95, .chest, { Haptics.light(); Sfx.play("chest_shake") }),
+            (1.55 + wait, .reveal, { [weak self] in
+                Haptics.success(); Sfx.play("chest_open"); Sfx.play(rare ? "reveal_rare" : "reveal")
+                if rare { self?.confetti += 1 }
+            }),
+            (2.15 + wait, .coins, {}),
+            (3.05 + wait, .card, { [weak self] in self?.confetti += 1 }),
         ]
         for (t, phase, fx) in steps {
             DispatchQueue.main.asyncAfter(deadline: .now() + t) { [weak self] in
                 guard let self, self.puzzle.isOpen else { return }
                 withAnimation(.spring(response: 0.4, dampingFraction: 0.65)) { self.openPhase = phase }
                 fx()
-                if phase == .coins { self.tickCoins() }
+                if phase == .coins { self.coinsFrom = self.shownCoins }
             }
         }
     }
 
-    /// HUD coin counter counts up in ~12 ticks.
-    private func tickCoins() {
-        let from = shownCoins, to = progress.coins
-        guard to > from else { return }
-        for i in 1...12 {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05 * Double(i)) { [weak self] in
-                self?.shownCoins = from + (to - from) * i / 12
-                if i % 3 == 0 { Haptics.tick() }
-            }
-        }
+    static let flockSize = 10
+
+    /// One coin of the flock reached the HUD: the counter steps up (and hops). The last one lands on the exact total.
+    func coinLanded(_ i: Int) {
+        Sfx.play("coin", pitch: Float(i), volume: 0.5)
+        let to = progress.coins
+        shownCoins = i >= Self.flockSize - 1 ? to : coinsFrom + (to - coinsFrom) * (i + 1) / Self.flockSize
     }
 
     func useStethoscope() {
@@ -173,6 +198,7 @@ final class GameStore: ObservableObject {
         puzzle.restart()
         hint = nil
         openPhase = .none
+        nearDone = false
         ringTurns = puzzle.positions.map(Double.init)
         secondsLeft = puzzle.spec.timeLimit
         startTimer()
@@ -201,6 +227,7 @@ final class GameStore: ObservableObject {
         lastReward = nil
         dailyRewards = nil
         openPhase = .none
+        nearDone = false
         table = nil
         shownCoins = progress.coins
         secondsLeft = p.spec.timeLimit

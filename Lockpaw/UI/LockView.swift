@@ -12,6 +12,8 @@ struct LockView: View {
     let faceArt: String
     let openPhase: OpenPhase
     let justAligned: Set<Int>
+    var nearDone = false
+    var alignTick = 0
     let onTurn: (_ ring: Int, _ clicks: Int) -> Void
 
     @State private var dragRing: Int?
@@ -20,6 +22,7 @@ struct LockView: View {
     @State private var lastTickClick = 0
     @State private var hintPulse = false
     @State private var shake: CGFloat = 0
+    @State private var thud = false
 
     private var steps: Int { puzzle.spec.steps }
     private var clickAngle: Double { 2 * .pi / Double(steps) }
@@ -29,6 +32,12 @@ struct LockView: View {
             let size = min(geo.size.width, geo.size.height)
             let layout = RingLayout(size: size, rings: puzzle.spec.ringCount)
             ZStack {
+                // One move left: a warm glow breathes around the lock.
+                Circle()
+                    .stroke(Palette.gold, lineWidth: 6)
+                    .blur(radius: 8)
+                    .opacity(nearDone ? (hintPulse ? 0.9 : 0.4) : 0)
+                    .scaleEffect(1.03)
                 Circle().fill(Color(white: 0.14))
                 ForEach(0..<puzzle.spec.ringCount, id: \.self) { ring in
                     ringView(ring, layout: layout, size: size)
@@ -43,9 +52,14 @@ struct LockView: View {
                     .shadow(color: openPhase >= .aligned ? Palette.gold : .clear, radius: 10)
                     .offset(y: -(size / 2 + layout.hub) / 2)
                     .allowsHitTesting(false)
+                // Sparks where the notch landed, at the top of the ring that just aligned.
+                ForEach(Array(justAligned), id: \.self) { ring in
+                    NotchSparks(trigger: alignTick)
+                        .offset(y: -(layout.inner(ring) + layout.outer(ring)) / 2)
+                }
             }
             .frame(width: size, height: size)
-            .scaleEffect(openPhase == .click ? 1.07 : 1)
+            .scaleEffect(openPhase == .click ? 1.07 : (thud ? 0.985 : 1))
             .offset(x: shake)
             .position(x: geo.size.width / 2, y: geo.size.height / 2)
             .contentShape(Circle())
@@ -177,7 +191,7 @@ struct LockView: View {
                 lastPointAngle = pointAngle
                 // A detent tick for every click the ring passes.
                 let click = Int((dragAngle / clickAngle).rounded())
-                if click != lastTickClick { lastTickClick = click; Haptics.tick() }
+                if click != lastTickClick { lastTickClick = click; Haptics.tick(); Sfx.play("click", volume: 0.35) }
             }
             .onEnded { _ in
                 guard let ring = dragRing else { return }
@@ -188,6 +202,10 @@ struct LockView: View {
                 if clicks % steps != 0 {
                     Haptics.medium()
                     onTurn(ring, clicks)
+                    withAnimation(.spring(response: 0.1, dampingFraction: 0.5)) { thud = true }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.4)) { thud = false }
+                    }
                 }
             }
     }

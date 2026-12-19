@@ -29,13 +29,18 @@ struct GameView: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
                 coinsFlight(geo: geo)
+                Confetti(trigger: store.confetti, count: store.rareReveal ? 70 : 40)
+                    .position(x: geo.size.width / 2, y: geo.size.height * 0.5)
                 overlay
             }
         }
         .background(Palette.bg.ignoresSafeArea())
         .onChange(of: store.openPhase) { phase in
             if phase == .click || phase == .reveal { burst += 1 }
-            if phase == .chest { withAnimation(.easeInOut(duration: 0.08).repeatCount(5, autoreverses: true)) { chestWiggle = true } }
+            if phase == .chest {
+                let shakes = store.rareReveal ? 15 : 5
+                withAnimation(.easeInOut(duration: store.rareReveal ? 0.06 : 0.08).repeatCount(shakes, autoreverses: true)) { chestWiggle = true }
+            }
             if phase == .reveal { chestWiggle = false; withAnimation(.linear(duration: 8).repeatForever(autoreverses: false)) { raysSpin = true } }
             if phase == .none { raysSpin = false }
         }
@@ -52,9 +57,9 @@ struct GameView: View {
             if let s = store.secondsLeft {
                 plate(title: "Time", value: "\(s)").foregroundStyle(s <= 10 ? Color.red : Color.white)
             } else {
-                plate(title: "Moves", value: "\(store.puzzle.movesLeft)")
+                plate(title: "Moves", value: "\(store.puzzle.movesLeft)").hop(on: store.puzzle.movesLeft)
             }
-            plate(title: "Coins", value: "\(store.shownCoins)")
+            plate(title: "Coins", value: "\(store.shownCoins)").hop(on: store.shownCoins)
         }
     }
 
@@ -92,7 +97,8 @@ struct GameView: View {
             }
             .frame(width: size * 1.12)
             LockView(puzzle: store.puzzle, ringTurns: store.ringTurns, hint: store.hint,
-                     faceArt: "lock_\(loc)_face", openPhase: store.openPhase, justAligned: store.justAligned) { ring, clicks in
+                     faceArt: "lock_\(loc)_face", openPhase: store.openPhase, justAligned: store.justAligned,
+                     nearDone: store.nearDone, alignTick: store.alignTick) { ring, clicks in
                 store.turn(ring: ring, clicks: clicks)
             }
             .frame(width: size, height: size)
@@ -127,7 +133,8 @@ struct GameView: View {
                     .frame(width: width, height: width * 0.6)
             }
             .frame(width: width)
-            .rotationEffect(.degrees(chestWiggle ? 4 : 0))
+            .rotationEffect(.degrees(chestWiggle ? (store.rareReveal ? 7 : 4) : 0))
+            .modifier(Breathing(amount: store.openPhase == .none ? 0.02 : 0, period: 2.8))
             if opened, let t = store.lastReward?.treasure {
                 treasureBadge(t, width: width * 0.7)
                     .offset(y: -width * 0.55)
@@ -150,11 +157,14 @@ struct GameView: View {
 
     @ViewBuilder
     private func coinsFlight(geo: GeometryProxy) -> some View {
-        if store.openPhase == .coins {
-            ForEach(0..<8, id: \.self) { i in
-                CoinFlyer(delay: Double(i) * 0.06,
-                          from: CGPoint(x: geo.size.width / 2 + CGFloat(i * 9 - 36), y: geo.size.height * 0.55),
-                          to: CGPoint(x: geo.size.width - 60, y: 34))
+        if store.openPhase >= .coins {
+            ZStack {
+                ForEach(0..<GameStore.flockSize, id: \.self) { i in
+                    RewardFlock(icon: "coin", color: Palette.gold, count: 1,
+                                from: CGPoint(x: geo.size.width / 2 + CGFloat((i * 29) % 90 - 45), y: geo.size.height * 0.55 + CGFloat((i * 17) % 30)),
+                                to: CGPoint(x: geo.size.width - 58, y: 36)) { store.coinLanded(i) }
+                        .modifier(DelayAppear(delay: Double(i) * 0.06))
+                }
             }
         }
     }
@@ -172,6 +182,7 @@ struct GameView: View {
             .buttonStyle(PlateButtonStyle())
         }
         .opacity(store.openPhase == .none ? 1 : 0)
+        .hop(on: store.progress.boosters)
     }
 
     private func boosterButton(_ title: LocalizedStringKey, _ booster: Booster, enabled: Bool,
@@ -236,6 +247,7 @@ struct GameView: View {
                 Text(d.map(RewardText.short).joined(separator: " · ")).font(.system(size: 14)).multilineTextAlignment(.center)
             }
             Button(store.isDaily ? "Back" : "Next lock") { store.next() }.buttonStyle(PlateButtonStyle(prominent: true))
+                .pulsing().shineSweep()
         }
     }
 
@@ -284,6 +296,17 @@ struct StarRow: View {
                 }
             }
         }
+    }
+}
+
+/// Shows its content only after a delay (staggers a flock without nesting timers in it).
+struct DelayAppear: ViewModifier {
+    let delay: Double
+    @State private var visible = false
+
+    func body(content: Content) -> some View {
+        Group { if visible { content } }
+            .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + delay) { visible = true } }
     }
 }
 

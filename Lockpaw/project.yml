@@ -27,8 +27,11 @@ targets:
       - path: App
       - path: UI
       - path: Resources
-        excludes: ["Art", "Art/**"]
+        excludes: ["Art", "Art/**", "Audio", "Audio/**"]
       - path: Resources/Art
+        type: folder
+        buildPhase: resources
+      - path: Resources/Audio
         type: folder
         buildPhase: resources
     dependencies:

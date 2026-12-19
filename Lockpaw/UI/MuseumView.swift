@@ -40,10 +40,11 @@ struct MuseumView: View {
                 }
                 Text("Visitors: " + Museum.visitorsPresent(treasures: p.treasures.count).joined(separator: ", "))
                     .font(.system(size: 13)).multilineTextAlignment(.center).opacity(0.85)
-                Button { tips = store.collectTips() } label: {
+                Button { tips = store.collectTips(); Sfx.play("coin") } label: {
                     Text("Collect tips (\(p.pendingTips(now: store.now)))").frame(maxWidth: .infinity, minHeight: 52)
                 }
                 .buttonStyle(PlateButtonStyle(prominent: p.pendingTips(now: store.now) > 0))
+                .pulsing(p.pendingTips(now: store.now) > 0)
                 Spacer(minLength: 0)
             }
             .padding(16)
@@ -71,5 +72,20 @@ struct MuseumView: View {
             }
         }
         .frame(width: size, height: size)
+        // Owned rare pieces catch the light; the legendary one also breathes.
+        .modifier(OwnedShine(active: owned && t.rarity >= .rare, breathe: owned && t.rarity == .legendary))
+    }
+}
+
+private struct OwnedShine: ViewModifier {
+    let active: Bool
+    let breathe: Bool
+
+    func body(content: Content) -> some View {
+        if active {
+            content.shineSweep(every: breathe ? 2.5 : 4.5).breathing(breathe ? 0.03 : 0, period: 2.2)
+        } else {
+            content
+        }
     }
 }

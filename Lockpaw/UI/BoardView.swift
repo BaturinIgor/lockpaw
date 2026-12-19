@@ -16,6 +16,8 @@ struct BoardView: View {
     @State private var lapChest = false
 
     private let n = DiceBoard.tiles.count
+    @State private var twinkle = 0
+    private let twinkleTimer = Timer.publish(every: 0.35, on: .main, in: .common).autoconnect()
 
     var body: some View {
         GeometryReader { geo in
@@ -40,6 +42,7 @@ struct BoardView: View {
                         RoundedRectangle(cornerRadius: 10).fill(Palette.gold).frame(width: side * 0.3, height: side * 0.22)
                     }
                     .frame(width: side * 0.34)
+                    .breathing(0.04, period: 2)
                     .scaleEffect(lapChest ? 1.2 : 1)
                     .offset(y: -side * 0.08)
                     die(size: side * 0.2).offset(y: side * 0.14)
@@ -52,6 +55,8 @@ struct BoardView: View {
                         .frame(maxWidth: .infinity, minHeight: 56)
                 }
                 .buttonStyle(PlateButtonStyle(prominent: store.progress.dice > 0))
+                .pulsing(store.progress.dice > 0 && !rolling)
+                .shineSweep()
                 .disabled(store.progress.dice == 0 || rolling)
             }
             .padding(16)
@@ -64,6 +69,7 @@ struct BoardView: View {
             }
         }
         .onAppear { tokenTile = store.progress.boardTile }
+        .onReceive(twinkleTimer) { _ in twinkle += 1 }
     }
 
     /// Tiles run clockwise around a square: 6 per side (corners shared), tile 0 at the bottom-left.
@@ -97,6 +103,9 @@ struct BoardView: View {
             .frame(width: s, height: s)
             .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.white.opacity(flashTile == i ? 1 : 0.2), lineWidth: flashTile == i ? 4 : 1))
             .scaleEffect(flashTile == i ? 1.25 : 1)
+            // Reward tiles twinkle one at a time so the board never sits still.
+            .overlay(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(t != .plain && (i * 7 + twinkle) % n == 0 ? 0.45 : 0)))
+            .animation(.easeInOut(duration: 0.3), value: twinkle)
     }
 
     private func token(side: CGFloat) -> some View {
@@ -104,6 +113,7 @@ struct BoardView: View {
             Circle().fill(Color.white).overlay(Circle().stroke(Palette.brass, lineWidth: 3))
         }
         .frame(width: side * 0.09, height: side * 0.09)
+        .breathing(0.05, period: 1.6)
         .scaleEffect(x: hop ? 0.9 : 1, y: hop ? 1.15 : 1)
         .position(point(tokenTile, side: side))
         .offset(y: hop ? -side * 0.05 : 0)

@@ -13,6 +13,8 @@ struct WheelView: View {
     @State private var showOdds = false
 
     private let sectors = Wheel.table.entries.count
+    @State private var lightStep = 0
+    private let lightTimer = Timer.publish(every: 0.18, on: .main, in: .common).autoconnect()
 
     var body: some View {
         let spins = store.spinsAvailable()
@@ -29,6 +31,7 @@ struct WheelView: View {
                 }
                 Spacer(minLength: 0)
                 ZStack {
+                    rimLights(size: size)
                     wheel(size: size).rotationEffect(.degrees(angle))
                     ArtView(name: "wheel_pointer") {
                         Triangle().fill(Palette.gold).frame(width: 28, height: 34).rotationEffect(.degrees(180))
@@ -58,6 +61,7 @@ struct WheelView: View {
         }
         .background(Palette.bg.ignoresSafeArea())
         .overlay { if showOdds { odds } }
+        .onReceive(lightTimer) { _ in lightStep += 1 }
     }
 
     private func wheel(size: CGFloat) -> some View {
@@ -84,9 +88,27 @@ struct WheelView: View {
         .frame(width: size, height: size)
     }
 
+    /// Bulbs around the rim chase while idle and flash all together on a jackpot.
+    private func rimLights(size: CGFloat) -> some View {
+        let n = 20
+        return ZStack {
+            ForEach(0..<n, id: \.self) { i in
+                let on = spinning ? (i + lightStep) % 2 == 0
+                    : (result?.index == Wheel.jackpotIndex && !spinning ? lightStep % 2 == 0 : (i + lightStep) % 5 == 0)
+                Circle()
+                    .fill(on ? Palette.gold : Color.white.opacity(0.25))
+                    .frame(width: 10, height: 10)
+                    .shadow(color: on ? Palette.gold : .clear, radius: 6)
+                    .offset(y: -size / 2 - 14)
+                    .rotationEffect(.degrees(Double(i) * 360 / Double(n)))
+            }
+        }
+    }
+
     private func spinButton(_ title: String, enabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) { Text(title).frame(maxWidth: .infinity, minHeight: 52) }
             .buttonStyle(PlateButtonStyle(prominent: enabled))
+            .pulsing(enabled && !spinning)
             .disabled(!enabled || spinning)
             .opacity(enabled ? 1 : 0.5)
     }

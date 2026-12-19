@@ -7,6 +7,7 @@ struct HubView: View {
     @State private var chestRewards: [Reward]?
     @State private var scratch: PlayerProgress.ScratchResult?
     @State private var bob = false
+    @State private var poke = 0
 
     var body: some View {
         let p = store.progress
@@ -14,16 +15,19 @@ struct HubView: View {
         GeometryReader { geo in
             VStack(spacing: 12) {
                 HStack(spacing: 8) {
-                    pill("Coins", "\(store.shownCoins)")
-                    pill("Rubies", "\(p.rubies)")
-                    pill("Stars", "\(p.totalStars)")
+                    pill("Coins", "\(store.shownCoins)").hop(on: store.shownCoins)
+                    pill("Rubies", "\(p.rubies)").hop(on: p.rubies)
+                    pill("Stars", "\(p.totalStars)").hop(on: p.totalStars)
                 }
                 ArtView(name: "raccoon_\(p.equippedSkin == "classic" ? "master" : "skin_\(p.equippedSkin)")") {
                     Circle().fill(Palette.brass.opacity(0.4)).overlay(Text("Raccoon").font(.system(size: 14)))
                 }
                 .frame(height: geo.size.height * 0.3)
-                .offset(y: bob ? -6 : 0)
-                .onAppear { withAnimation(.easeInOut(duration: 1.4).repeatForever()) { bob = true } }
+                .breathing(0.035, period: 2.6)
+                .offset(y: bob ? -4 : 0)
+                .onAppear { withAnimation(.easeInOut(duration: 1.6).repeatForever()) { bob = true } }
+                .onTapGesture { Haptics.light(); Sfx.play("pop"); poke += 1 }
+                .hop(on: poke)
 
                 Button { store.playStory() } label: {
                     VStack(spacing: 2) {
@@ -34,6 +38,8 @@ struct HubView: View {
                     .frame(maxWidth: .infinity, minHeight: 76)
                 }
                 .buttonStyle(PlateButtonStyle(prominent: true))
+                .shineSweep(every: 3)
+                .pulsing()
 
                 Grid(horizontalSpacing: 8, verticalSpacing: 8) {
                     GridRow {
@@ -89,10 +95,12 @@ struct HubView: View {
             }
             .frame(maxWidth: .infinity, minHeight: 60)
             .overlay(alignment: .topTrailing) {
-                if badge { Circle().fill(Color.red).frame(width: 14, height: 14).offset(x: -6, y: 6) }
+                if badge { Circle().fill(Color.red).frame(width: 14, height: 14).offset(x: -6, y: 6).pulsing() }
             }
         }
         .buttonStyle(PlateButtonStyle())
+        .wobble(badge)
+        .hop(on: note)
     }
 
     @ViewBuilder
@@ -129,14 +137,17 @@ struct RewardPopup: View {
             .background(RoundedRectangle(cornerRadius: 24).fill(Palette.panel))
             .padding(.horizontal, 16)
             SparkBurst(trigger: burst)
+            Confetti(trigger: burst)
         }
         .onAppear {
             burst += 1
+            Sfx.play("reveal")
             Haptics.success()
             for i in 0..<lines.count {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.2 * Double(i + 1)) {
                     withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) { shown = i + 1 }
                     Haptics.light()
+                    Sfx.play("pop", pitch: Float(i * 2))
                 }
             }
         }
